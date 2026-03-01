@@ -50,6 +50,10 @@ class Statistics {
       'rgba(0, 187, 255, 0.8)',
       'rgba(0, 255, 0, 0.8)'
     ];
+    const eliminated = partyNames.map((_, i) =>
+      (board.hw_parties_lands[i] ? board.hw_parties_lands[i].length : 0) === 0 &&
+      (board.hw_parties_total_count[i] || 0) === 0
+    );
     
     const chartConfig = {
       type: 'line',
@@ -121,7 +125,9 @@ class Statistics {
     } else {
       this.charts.cities.data.labels = this.statistics.turns;
       partyNames.forEach((name, i) => {
-        this.charts.cities.data.datasets[i].data = this.statistics.settlements[i];
+        const ds = this.charts.cities.data.datasets[i];
+        ds.data = this.statistics.settlements[i];
+        if (eliminated[i]) { ds.borderColor = 'rgba(150,150,150,0.3)'; ds.backgroundColor = 'rgba(150,150,150,0.05)'; }
       });
       this.charts.cities.update();
     }
@@ -160,7 +166,9 @@ class Statistics {
     } else {
       this.charts.army.data.labels = this.statistics.turns;
       partyNames.forEach((name, i) => {
-        this.charts.army.data.datasets[i].data = this.statistics.armySize[i];
+        const ds = this.charts.army.data.datasets[i];
+        ds.data = this.statistics.armySize[i];
+        if (eliminated[i]) { ds.borderColor = 'rgba(150,150,150,0.3)'; ds.backgroundColor = 'rgba(150,150,150,0.05)'; }
       });
       this.charts.army.update();
     }
@@ -199,7 +207,9 @@ class Statistics {
     } else {
       this.charts.territory.data.labels = this.statistics.turns;
       partyNames.forEach((name, i) => {
-        this.charts.territory.data.datasets[i].data = this.statistics.territory[i];
+        const ds = this.charts.territory.data.datasets[i];
+        ds.data = this.statistics.territory[i];
+        if (eliminated[i]) { ds.borderColor = 'rgba(150,150,150,0.3)'; ds.backgroundColor = 'rgba(150,150,150,0.05)'; }
       });
       this.charts.territory.update();
     }
@@ -238,7 +248,9 @@ class Statistics {
     } else {
       this.charts.morale.data.labels = this.statistics.turns;
       partyNames.forEach((name, i) => {
-        this.charts.morale.data.datasets[i].data = this.statistics.morale[i];
+        const ds = this.charts.morale.data.datasets[i];
+        ds.data = this.statistics.morale[i];
+        if (eliminated[i]) { ds.borderColor = 'rgba(150,150,150,0.3)'; ds.backgroundColor = 'rgba(150,150,150,0.05)'; }
       });
       this.charts.morale.update();
     }

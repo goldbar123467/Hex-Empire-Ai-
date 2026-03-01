@@ -163,9 +163,14 @@ export function initializeUI() {
 
   // Search input
   if (logSearch) {
+    let searchTimeout;
     logSearch.addEventListener('input', function() {
-      searchTerm = this.value.toLowerCase();
-      applyFilters();
+      clearTimeout(searchTimeout);
+      const val = this.value;
+      searchTimeout = setTimeout(() => {
+        searchTerm = val.toLowerCase();
+        applyFilters();
+      }, 150);
     });
   }
 

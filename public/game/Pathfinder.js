@@ -1,5 +1,15 @@
 
 class Pathfinder {
+  constructor() {
+    // Cache for getFurtherNeighbours results, keyed by "fx,fy".
+    // Call clearCache() when a new map is generated.
+    this._neighbourCache = new Map();
+  }
+
+  clearCache() {
+    this._neighbourCache.clear();
+  }
+
   findPath(startf, endf, avoid_estate, avoid_water) {
     if (!startf || !endf) {
        return null;
@@ -123,6 +133,10 @@ class Pathfinder {
   }
 
   getFurtherNeighbours(field) {
+    var cacheKey = `${field.fx},${field.fy}`;
+    if (this._neighbourCache.has(cacheKey)) {
+      return this._neighbourCache.get(cacheKey);
+    }
     var additionalNeighbours = [];
     if (field.neighbours[0]) {
       additionalNeighbours.push(field.neighbours[0].neighbours[0]);
@@ -149,7 +163,9 @@ class Pathfinder {
 
     additionalNeighbours.push(!field.neighbours[0] ? (field.neighbours[5] ? field.neighbours[5].neighbours[0] : undefined) : field.neighbours[0].neighbours[5]);
     additionalNeighbours.push(!field.neighbours[2] ? (field.neighbours[3] ? field.neighbours[3].neighbours[2] : undefined) : field.neighbours[2].neighbours[3]);
-    return field.neighbours.concat(additionalNeighbours);
+    var result = field.neighbours.concat(additionalNeighbours);
+    this._neighbourCache.set(cacheKey, result);
+    return result;
   }
 
   getPossibleMoves(field, no_self, check_power) {

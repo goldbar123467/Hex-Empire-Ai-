@@ -1,3 +1,34 @@
+const SCORING = {
+  // Base sentinel for "no valid target found yet" (negative infinity stand-in)
+  NO_MOVE: -10000000,
+  // Capturable enemy capital (we have enough troops to take it)
+  CAPTURABLE_CAPITAL: 1000000,
+  // Pact (peace) violation penalty — applied when attacking a faction we have a pact with
+  PACT_PENALTY: 500,
+  // Can attack enemy capital but not enough troops to capture it
+  WEAK_CAPITAL_ATTACK: 20,
+  // Enemy town that can be taken (generates reinforcements)
+  ENEMY_TOWN: 5,
+  // Enemy port that can be taken
+  ENEMY_PORT: 3,
+  // Any neutral town (n_town flag)
+  NEUTRAL_TOWN: 3,
+  // Field is a neighbour of our own capital — prioritise defending
+  NEIGHBOUR_OF_OWN_CAPITAL: 1000,
+  // Enemy computer with >1.5x our power on same side — bonus to attack
+  STRONG_COMPUTER_ALLY_ATTACK: 200,
+  // Higher difficulty: reduce incentive to attack other computer factions
+  DIFFICULTY_ANTI_COMPUTER: 250,
+  // Small bonus for merging with a nearby friendly army
+  JOIN_FORCES: 2,
+  // Bonus for moving capital army early in the game (turns < 5)
+  EARLY_CAPITAL_MOVE: 50,
+  // Penalty to wait-for-support count exceeded — nudge army to move
+  WAIT_SUPPORT_EXCEEDED: 5,
+  // Penalty for leaving an army idle on the capital after turn 5
+  CAPITAL_IDLE_PENALTY: 1000,
+};
+
 class Bot {
   constructor(pathfinder) {
     this.pathfinder = pathfinder;
@@ -6,11 +37,11 @@ class Bot {
   calcArmiesProfitability(party, board) {
     var self = this;
     function finalProfitability(field, army) {
-      var totalProfitability = -10000000;
+      var totalProfitability = SCORING.NO_MOVE;
       var canTakeCapital = false;
       for (var partyIndex = 0; partyIndex < board.hw_parties_count; partyIndex++) {
         if (partyIndex != party) {
-          var profitability = -10000000;
+          var profitability = SCORING.NO_MOVE;
           // Other party still owns original capital city (party is currently owning party, capital is original owner)
           if (board.hw_parties_capitals[partyIndex].party == board.hw_parties_capitals[partyIndex].capital) {
             profitability = field.profitability[partyIndex];
@@ -20,7 +51,7 @@ class Bot {
           }
           // Don't betray the pact unless there are only 2 powers left, human and other power
           if (board.hw_peace == party && partyIndex == board.human && !board.duel) {
-            profitability = profitability - 500;
+            profitability = profitability - SCORING.PACT_PENALTY;
           }
           // Update total profitability
           if (totalProfitability < profitability) {
@@ -29,33 +60,33 @@ class Bot {
         }
       }
       if (board.hw_peace == party && board.human == field.party && !board.duel) {
-        totalProfitability = totalProfitability - 500;
+        totalProfitability = totalProfitability - SCORING.PACT_PENALTY;
       }
       // Taking enemy land
       if (field.type == "land" && field.party != party) {
         // Original enemy capital can be captured
         if (field.capital >= 0 && field.capital == field.party && army.count + army.morale > field.army.count + field.army.morale) {
-          totalProfitability = totalProfitability + 1000000;
+          totalProfitability = totalProfitability + SCORING.CAPTURABLE_CAPITAL;
           canTakeCapital = true;
         } else if (field.capital >= 0) {
           // Can attack enemy capital, but don't have enough forces to take it
-          totalProfitability = totalProfitability + 20;
+          totalProfitability = totalProfitability + SCORING.WEAK_CAPITAL_ATTACK;
         } else if (field.estate == "town") {
           // Enemy town can be taken and units can respawn
-          totalProfitability = totalProfitability + 5;
+          totalProfitability = totalProfitability + SCORING.ENEMY_TOWN;
         } else if (field.estate == "port") {
           // Enemy port can be taken
-          totalProfitability = totalProfitability + 3;
+          totalProfitability = totalProfitability + SCORING.ENEMY_PORT;
         } else if (field.n_town) {
           // Any town
-          totalProfitability = totalProfitability + 3;
+          totalProfitability = totalProfitability + SCORING.NEUTRAL_TOWN;
         }
       }
       // Field has enemy army
       if (field.army && field.army.party != party) {
         // Field is neighbour of own capital
         if (field.n_capital[party]) {
-          totalProfitability = totalProfitability + 1000;
+          totalProfitability = totalProfitability + SCORING.NEIGHBOUR_OF_OWN_CAPITAL;
         }
         // Opponent computer player with over 1.5 * total power of current party
         // and they are both on left side (0,1) or right side (2,3)
@@ -63,11 +94,11 @@ class Bot {
           && (board.hw_parties_total_power[field.party] > 1.5 * board.hw_parties_total_power[party])
           && (field.army.count + field.army.morale > army.count + army.morale)
           && ((field.party < 2 && party < 2) || (field.party > 1 && party > 1))) {
-          totalProfitability = totalProfitability + 200;
+          totalProfitability = totalProfitability + SCORING.STRONG_COMPUTER_ALLY_ATTACK;
         }
         // On higher difficulty levels, attack computer party less and focus more on human party
         if (board.difficulty > 5 && field.army.party != board.human) {
-          totalProfitability = totalProfitability - 250;
+          totalProfitability = totalProfitability - SCORING.DIFFICULTY_ANTI_COMPUTER;
         }
       }
 
@@ -75,13 +106,13 @@ class Bot {
       if (field.army && field.army.party == party) {
         // Small chance of joining forces if army is small enough
         if (field.army.count > army.count && field.army.count < 70) {
-          totalProfitability = totalProfitability + 2;
+          totalProfitability = totalProfitability + SCORING.JOIN_FORCES;
         }
       }
 
       // Army is stationed in capital, field has no army
       if (army.field.capital == party && !field.army && board.turns < 5) {
-        totalProfitability = totalProfitability + 50;
+        totalProfitability = totalProfitability + SCORING.EARLY_CAPITAL_MOVE;
       }
       var neighbour = self.calcNeighboursInfo(party, field);
       var enemyNeighbour = self.calcEnemyNeighboursPower(party, field);
@@ -93,7 +124,7 @@ class Bot {
             if (board.hw_parties_wait_for_support_count[party] < 5) {
               field.wait_for_support = true;
             } else {
-              totalProfitability = totalProfitability - 5;
+              totalProfitability = totalProfitability - SCORING.WAIT_SUPPORT_EXCEEDED;
             }
           } else {
             field.wait_for_support = true;
@@ -132,7 +163,7 @@ class Bot {
       movableArmies[armyIndex].move = bestMove;
       movableArmies[armyIndex].profitability = movableArmies[armyIndex].move.tmp_prof;
       if (movableArmies[armyIndex].field.capital == movableArmies[armyIndex].party && board.turns > 5) {
-        movableArmies[armyIndex].profitability = movableArmies[armyIndex].profitability - 1000;
+        movableArmies[armyIndex].profitability = movableArmies[armyIndex].profitability - SCORING.CAPITAL_IDLE_PENALTY;
       }
     }
     return movableArmies;

@@ -1,19 +1,17 @@
 import { Game } from './Game.js'
 import { initializeUI } from './UI.js'
 
-$(function(){
+document.addEventListener('DOMContentLoaded', function() {
   const game = new Game();
-  window.game = game; // Make game accessible for replay controls
+  window.game = game;
   game.generateRandomMap();
-  
-  // Initialize UI handlers
+
   initializeUI();
 
   var mapNumberInput = document.getElementById('mapNumberInput');
   var changeMapButton = document.getElementById('changeMapButton');
   changeMapButton.onclick = function() {
     var mapNumber = mapNumberInput.value;
-    // remove all non-digits
     mapNumber = mapNumber.replace(/\D/g,'');
     if (mapNumber.length > 6) {
       mapNumber = mapNumber.substring(0, 6);
@@ -21,10 +19,8 @@ $(function(){
     if (mapNumber == "") {
       mapNumber = Math.floor(Math.random() * 999999);
     } else {
-      // convert to integer, since map number is expected as an integer
       mapNumber = parseInt(mapNumber, 10);
     }
-
     game.generateNewMap(mapNumber);
   };
 
@@ -33,13 +29,101 @@ $(function(){
     game.generateRandomMap();
   };
 
-  var startBattleButton = document.getElementById('startBattleButton');
-  startBattleButton.disabled = true; // Disable until map is loaded
-  startBattleButton.onclick = function() {
-    if (game.isVictory()) {
-      // Reset map
-      game.generateNewMap(game.mapNumber);
+  // Model selection dropdowns
+  const modelSelectors = document.querySelectorAll('.faction-model-select');
+  modelSelectors.forEach(function(select) {
+    select.addEventListener('change', function() {
+      const party = parseInt(this.dataset.party);
+      const value = this.value;
+      if (value === 'custom') {
+        const customInput = this.parentElement.querySelector('.custom-model-input');
+        if (customInput) {
+          customInput.style.display = 'block';
+          customInput.focus();
+        }
+      } else {
+        const customInput = this.parentElement.querySelector('.custom-model-input');
+        if (customInput) customInput.style.display = 'none';
+        game.setFactionController(party, value);
+      }
+    });
+  });
+
+  // Custom model inputs
+  const customInputs = document.querySelectorAll('.custom-model-input');
+  customInputs.forEach(function(input) {
+    input.addEventListener('change', function() {
+      const party = parseInt(this.dataset.party);
+      if (this.value.trim()) {
+        game.setFactionController(party, this.value.trim());
+      }
+    });
+  });
+
+  // API key input
+  const apiKeyInput = document.getElementById('apiKeyInput');
+  const apiKeySaveBtn = document.getElementById('apiKeySaveBtn');
+  if (apiKeyInput) {
+    apiKeyInput.value = game.apiKey;
+    if (apiKeySaveBtn) {
+      apiKeySaveBtn.addEventListener('click', function() {
+        game.setApiKey(apiKeyInput.value.trim());
+        this.textContent = 'Saved!';
+        setTimeout(() => { this.textContent = 'Save'; }, 1500);
+      });
     }
+    apiKeyInput.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') {
+        game.setApiKey(this.value.trim());
+        if (apiKeySaveBtn) {
+          apiKeySaveBtn.textContent = 'Saved!';
+          setTimeout(() => { apiKeySaveBtn.textContent = 'Save'; }, 1500);
+        }
+      }
+    });
+  }
+
+  // Token limit slider
+  const tokenLimitSlider = document.getElementById('tokenLimitSlider');
+  const tokenLimitLabel = document.getElementById('tokenLimitLabel');
+  if (tokenLimitSlider) {
+    tokenLimitSlider.addEventListener('input', function() {
+      const val = parseInt(this.value);
+      game.setTokenLimit(val);
+      if (tokenLimitLabel) {
+        if (val >= 1000000) tokenLimitLabel.textContent = (val / 1000000).toFixed(1) + 'M';
+        else tokenLimitLabel.textContent = (val / 1000).toFixed(0) + 'K';
+      }
+    });
+  }
+
+  // Speed control
+  const speedSlider = document.getElementById('speedSlider');
+  const speedLabel = document.getElementById('speedLabel');
+  if (speedSlider) {
+    speedSlider.addEventListener('input', function() {
+      const val = parseInt(this.value);
+      game.setGameSpeed(val);
+      if (speedLabel) {
+        if (val === 0) speedLabel.textContent = 'Instant';
+        else if (val <= 500) speedLabel.textContent = 'Fast';
+        else if (val <= 1500) speedLabel.textContent = 'Normal';
+        else speedLabel.textContent = 'Slow';
+      }
+    });
+  }
+
+  // Start battle button — async game loop
+  var startBattleButton = document.getElementById('startBattleButton');
+  startBattleButton.disabled = true;
+  startBattleButton.onclick = async function() {
+    if (game.isVictory()) {
+      game.generateNewMap(game.mapNumber);
+      return;
+    }
+
+    if (game.running) return;
+    game.running = true;
 
     mapNumberInput.value = game.mapNumber;
     mapNumberInput.disabled = true;
@@ -47,22 +131,46 @@ $(function(){
     randomMapButton.disabled = true;
     startBattleButton.disabled = true;
 
+    // Disable model selectors during game
+    modelSelectors.forEach(s => s.disabled = true);
+    customInputs.forEach(i => i.disabled = true);
+
     const maxTurnLimit = 150;
-    var intervalId = setInterval(function(){
-      game.runTurn();
 
-      if (game.isVictory() || game.turns >= maxTurnLimit) {
-        mapNumberInput.disabled = false;
-        changeMapButton.disabled = false;
-        randomMapButton.disabled = false;
-        startBattleButton.disabled = false;
+    async function gameLoop() {
+      while (!game.isVictory() && game.turns < maxTurnLimit && game.running) {
+        await game.runTurn();
 
-        // Enable replay after game ends
-        game.replay.enable(game.board);
-
-        clearInterval(intervalId);
+        // Wait for game speed delay (skip if instant)
+        if (game.gameSpeed > 0) {
+          await new Promise(resolve => setTimeout(resolve, game.gameSpeed));
+        }
       }
-    }, 1000);
-  };
 
+      // Game over
+      game.running = false;
+      mapNumberInput.disabled = false;
+      changeMapButton.disabled = false;
+      randomMapButton.disabled = false;
+      startBattleButton.disabled = false;
+      modelSelectors.forEach(s => s.disabled = false);
+      customInputs.forEach(i => i.disabled = false);
+
+      // Log per-model summary with recommended settings
+      game.logGameSummary();
+
+      game.replay.enable(game.board);
+    }
+
+    gameLoop().catch(err => {
+      console.error('Game loop error:', err);
+      game.running = false;
+      mapNumberInput.disabled = false;
+      changeMapButton.disabled = false;
+      randomMapButton.disabled = false;
+      startBattleButton.disabled = false;
+      modelSelectors.forEach(s => s.disabled = false);
+      customInputs.forEach(i => i.disabled = false);
+    });
+  };
 });

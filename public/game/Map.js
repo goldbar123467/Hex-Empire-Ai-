@@ -370,6 +370,7 @@ class Map {
   }
 
   generateMap(board) {
+    this.pathfinder.clearCache();
     this.createBackground(board);
 
     for (var p = 0; p < board.hw_parties_count; p++) {
@@ -624,7 +625,8 @@ class Map {
 
   unitsSpawn(party, board) {
     var ucount = board.hw_parties_lands[party].length + board.hw_parties_ports[party].length * 5;
-    ucount = Math.floor(ucount / board.hw_parties_towns[party].length);
+    var townCount = board.hw_parties_towns[party].length || 1;
+    ucount = Math.floor(ucount / townCount);
     for (var partyIndex = 0; partyIndex < board.hw_parties_count; partyIndex++) {
       if (board.hw_parties_capitals[partyIndex].party == party) {
         var morale = board.hw_parties_morale[party];
@@ -708,7 +710,7 @@ class Map {
           var field = this.getField(x, y, board);
           var path = this.pathfinder.findPath(field, board.hw_parties_capitals[partyIndex], [], true);
           if (!path) {
-            console.warn(`Path is undefined for (${x},${y})`);
+            field.profitability[partyIndex] = -9999;
             continue;
           }
           field.profitability[partyIndex] = -path.length;
@@ -736,7 +738,7 @@ class Map {
       if (partyArmies[armyIndex].moved) {
         partyArmies[armyIndex].moved = false;
       } else {
-        partyArmies[armyIndex].morale--;
+        partyArmies[armyIndex].morale = Math.max(0, partyArmies[armyIndex].morale - 1);
       }
     }
   }
@@ -765,6 +767,7 @@ class Map {
             }
           }
         }
+        party = field.party;
         if (party >= 0) {
           if (field.estate == "town") {
             board.hw_parties_towns[party].push(field);
@@ -1053,7 +1056,6 @@ class Map {
       }
       var supportArmies = this.bot.supportArmy(party, profitability[0], profitability[0].move, board);
       if (supportArmies.length > 0) {
-        supportArmies.sort(orderArmies);
         this.moveArmy(supportArmies[0], supportArmies[0].move, board);
       } else {
         this.moveArmy(profitability[0], profitability[0].move, board);
